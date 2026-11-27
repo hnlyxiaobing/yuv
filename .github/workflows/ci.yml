@@ -120,3 +120,73 @@ jobs:
         shell: bash
         continue-on-error: true
         run: moon clean
+
+  # ---------------------------------------------------------------------------
+  # W4：双目标基准（wasm / native）——可选 job
+  #
+  # - 属「非门禁」：基准结果一律不计入五门禁通过数（见 docs/CHANGELOG.md）。
+  # - `continue-on-error: true`：本 job 的失败不得阻断合入。
+  # - T-W4-2：缺工具链 / 下载失败 / 安装失败时显式 `::warning::SKIPPED`，
+  #   既不以失败冒充，也不以通过冒充；只在工具链就绪时才真正跑基准。
+  # - wasm 目标跑结构化 fail-closed 阈值门禁（tools/bench-gate.ps1）；
+  #   native 目标只输出报告（阈值以 wasm 为准，不在此硬判）。
+  # ---------------------------------------------------------------------------
+  bench-dual-target:
+    name: bench-dual-target (${{ matrix.target }}) [optional, non-gating]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm, native]
+    steps:
+      - name: Checkout yuv
+        uses: actions/checkout@v5
+
+      - name: Install MoonBit toolchain (latest, SKIP if unavailable)
+        id: toolchain
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::warning::SKIPPED: curl unavailable; bench job skipped (NOT counted as pass)"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$HOME/.moon/tmp"
+          if ! curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$HOME/.moon/tmp/install.sh"; then
+            echo "::warning::SKIPPED: toolchain download failed; bench job skipped (NOT counted as pass)"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! bash "$HOME/.moon/tmp/install.sh"; then
+            echo "::warning::SKIPPED: toolchain install failed; bench job skipped (NOT counted as pass)"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          echo "skipped=false" >> "$GITHUB_OUTPUT"
+
+      - name: Verify toolchain present
+        if: steps.toolchain.outputs.skipped == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v moon
+          moon version --all
+
+      - name: "Bench gate (wasm) · structured report, fail-closed"
+        if: steps.toolchain.outputs.skipped == 'false' && matrix.target == 'wasm'
+        shell: pwsh
+        run: ./tools/bench-gate.ps1
+
+      - name: "Bench (native) · report only"
+        if: steps.toolchain.outputs.skipped == 'false' && matrix.target == 'native'
+        shell: bash
+        run: moon bench --target native
+
+      - name: "Explicit SKIPPED notice (not a pass)"
+        if: steps.toolchain.outputs.skipped == 'true'
+        shell: bash
+        run: |
+          echo "::warning::bench-dual-target (${{ matrix.target }}) SKIPPED: toolchain unavailable; this job is NOT a pass."

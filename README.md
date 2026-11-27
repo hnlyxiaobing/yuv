@@ -74,7 +74,9 @@ pub trait FrameConverter {
 - 五门禁：`moon check --deny-warn` → `moon build` → `moon test` → `moon fmt --check` → `moon info` 后
   `pkg.generated.mbti` 与 `cmd/main/pkg.generated.mbti` 零 diff。
 - 本仓库为独立 Git 仓库，文档与 CI 均自包含，不依赖工作区其他目录。
-- 附加脚本（非门禁）：`tools/bench-gate.ps1`（阈值 fail-closed）、`tools/check-refs.ps1`（引用实存性 + 索引一致性扫描）。
+- 附加脚本（非门禁）：`tools/bench-gate.ps1`（结构化报告 + 阈值 fail-closed）、`tools/check-refs.ps1`（引用实存性 + 索引一致性扫描）。
+- 基准口径：阈值与历史毫秒数为 **2026-11-09 本机历史口径，未在本仓库外复跑**；基准属脚本层/CI 可选 job，
+  一律**不计入五门禁通过数**。CI 另有 `continue-on-error` 的 wasm/native 双目标基准 job，缺工具链时显式 `SKIPPED`，不冒充通过。
 
 ## 6. 风险与未决
 

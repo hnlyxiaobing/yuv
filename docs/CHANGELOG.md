@@ -18,6 +18,7 @@
 | 2026-11-27 | W1 漂移清理与自包含 | 无 | 空 | 0（48/48） | 见 W1 行 | 见 W1 行 | — |
 | 2026-11-27 | W2 错误模型与 trait 完备性 | `pub impl FrameConverter for YuvFrame` | +1 行（纯加法） | +3（51/51） | 见 W2 行 | 错误簿记 5/7→7/7 | — |
 | 2026-11-27 | W3 数值/几何 golden 与双目标差分 | 无（仅新增测试支持子包 `tests/golden`） | root 空 | +9（60/60） | 见 W3 行 | FX-11/FX-12 入库；wasm/native 均 60/60 | — |
+| 2026-11-27 | W4 基准门禁稳定化与双目标 CI 化 | 无 | 空 | 0（60/60） | 见 W4 行 | 阈值不变；结构化报告 + 可选双目标 job | — |
 
 ### 2026-11-27 · M0 基线复测与工具链漂移修复（零风险）
 
@@ -122,3 +123,40 @@
 - Gate 3 `moon test`：wasm **60/60**、native **60/60**（双目标）。
 - Gate 4 `moon fmt --check`：绿。Gate 5 快照：root `pkg.generated.mbti` 零 diff（`tests/golden` 自有快照独立生成）。
 - 附加（非门禁）：`tools/check-refs.ps1` PASSED（扫描面 25 项，含 `tests/golden/*`）。
+
+### 2026-11-27 · W4 基准门禁稳定化与双目标 CI 化（P2/M）
+
+**目标**：把 `tools/bench-gate.ps1` 的 4 绝对阈值 + 2 比值校验纳入可复验流程，并把「wasm/native 双目标基准」从「后续」转为可选 job（B14/B18）。
+**非目标**：不改阈值数字而不给依据；不把基准结果计入五门禁通过数；不引入外部依赖。
+**新增 API**：无。
+
+**实现要点（对应计划 W4）**
+
+- `tools/bench-gate.ps1` 升级为**结构化报告**：输出 `command` / `date` / `toolchain` / `module`，逐基准打印 `name / measured(ms) / threshold / ratio / verdict`，再打印 2 组相对比值（fast/reference，须 ≤ 1），最后给 PASSED/FAILED 汇总。判定逻辑不变（阈值未改）。
+- **fail-closed 保持并加强**：`moon bench` 非 0 退出、缺任一基准名/解析失败、相对对缺失、超阈值，任一即 FAILED + 退出码 1，无「跳过」结果。已用两份临时副本实测两条失败分支（缺名 → FAILED；阈值压到 1 ms → `mirror_x` 5.58 ms > 1 ms → FAILED），验证后删除副本。
+- CI（`.github/workflows/ci.yml`）新增 `bench-dual-target` job：`continue-on-error: true`，matrix `target: [wasm, native]`；wasm 跑 `tools/bench-gate.ps1`（结构化 fail-closed），native 只输出报告；**缺工具链/下载失败/安装失败时显式 `::warning::SKIPPED`**，不冒充通过、也不以失败阻断合入。
+- README §5 增补基准口径：阈值与历史毫秒数为 **2026-11-09 本机历史口径，未在本仓库外复跑**；基准不计入五门禁通过数。
+
+**复测记录（2026-11-27 本机，阈值未改）**
+
+| 基准 | 本轮实测 mean (ms) | 阈值 (ms) | 比值 |
+|---|---|---|---|
+| to_rgb nv21 640x480 | 45.36 | 60 | 0.756 |
+| to_rgb_fast nv21 640x480 | 11.61 | 30 | 0.387 |
+| to_rgb i420 640x480 | 55.03 | 70 | 0.786 |
+| to_rgb_fast i420 640x480 | 13.14 | 30 | 0.438 |
+| rotate d90 640x480 | 5.24 | 10 | 0.524 |
+| mirror_x 640x480 | 5.59 | 10 | 0.559 |
+
+相对比值：nv21 fast/reference = 0.256，i420 fast/reference = 0.239（均 ≤ 1）。
+
+**验收对照（W4）**
+
+- T-W4-1 基准报告字段齐全且缺失项 fail-closed：报告含 command/date/toolchain/module/逐项 measured+threshold+ratio+verdict/相对比值/总判定；缺名与超阈值两条失败分支均已实测 FAILED + 退出码 1。
+- T-W4-2 双目标基准 job 可跳过且不冒充通过：CI `bench-dual-target` 为 `continue-on-error` 可选 job，缺工具链显式 `SKIPPED`（`::warning::`），非通过。
+- T-W4-3 阈值变更有复测记录与 CHANGELOG 登记：本轮**阈值未变更**，仍登记复测记录（上表）以备后续阈值调整时对照。
+
+**门禁状态（2026-11-27 本机实跑）**
+
+- 五门禁不受影响：Gate 1–5 与前序一致（`moon test` 60/60）。基准为脚本层，不计入通过数。
+- 附加（非门禁）：`tools/bench-gate.ps1` 实跑 **PASSED**（6/6 基准在阈值内，2/2 相对比值 ≤ 1）。

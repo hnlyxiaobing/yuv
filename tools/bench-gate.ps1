@@ -1,15 +1,24 @@
-# bench-gate.ps1 -- yuv performance threshold gate (fail-closed).
+# bench-gate.ps1 -- yuv performance threshold gate (fail-closed, structured report).
 #
 # Runs `moon bench --target wasm`, parses each benchmark's mean time, and fails
-# whenever a threshold is exceeded, a named benchmark is missing/unparsed, or
-# the fast path is not faster than the reference path. Any unexpected condition
-# fails the gate (fail-closed): there is no "skip" outcome.
+# whenever a threshold is exceeded, a named benchmark is missing/unparsed, the
+# fast path is not faster than the reference path, or the toolchain/bench command
+# cannot be executed. Any unexpected condition fails the gate (fail-closed):
+# there is no "skip" outcome and no silent pass.
 #
-# Usage:  pwsh -File tools/bench-gate.ps1        (from the module root)
+# The gate emits a structured report (command / date / toolchain version / per
+# benchmark measured ms / threshold / ratio / verdict / relative pairs / overall)
+# so a CI log is auditable on its own.
+#
+# Usage:  powershell -NoProfile -File tools/bench-gate.ps1   (from the module root)
+#         ./tools/bench-gate.ps1                             (pwsh 7 on CI)
 # Exit:   0 = all gates pass, 1 = gate failed (see summary lines).
+# Note:   this script is NOT part of the five quality gates; bench numbers never
+#         count toward the five-gate pass count (see docs/CHANGELOG.md).
 #
-# Thresholds are absolute upper bounds in milliseconds with ~3x headroom over
-# 2026-11-09 local measurements (wasm-gc/wasm debug-independent release run):
+# Thresholds are absolute upper bounds in milliseconds (~3x headroom over the
+# 2026-11-09 local measurements below; historical figures are from that run, not
+# re-measured in this repo -- see the W4 re-measurement record in CHANGELOG):
 #   to_rgb nv21 640x480        19.17 ms  ->  60 ms
 #   to_rgb_fast nv21 640x480    7.71 ms  ->  30 ms
 #   to_rgb i420 640x480        22.77 ms  ->  70 ms
@@ -17,11 +26,16 @@
 #   rotate d90 640x480          2.24 ms  ->  10 ms
 #   mirror_x 640x480            2.33 ms  ->  10 ms
 # Relative gate: to_rgb_fast must be <= to_rgb for the same input (hard check).
+# Any threshold change requires a re-measurement record + a CHANGELOG entry.
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $moduleRoot = Split-Path -Parent $PSScriptRoot
+$benchArgs = @('-C', $moduleRoot, 'bench', '--target', 'wasm')
+$commandText = 'moon ' + ($benchArgs -join ' ')
+$dateText = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
+
 $thresholdsMs = [ordered]@{
   'to_rgb nv21 640x480'       = 60.0
   'to_rgb_fast nv21 640x480'  = 30.0
@@ -36,6 +50,15 @@ $relativePairs = @(
 )
 
 $failures = New-Object System.Collections.Generic.List[string]
+
+# --- toolchain version (report field; a failure here is not itself a gate) --
+$toolchainText = 'unavailable'
+try {
+  $toolchainText = ((& moon version 2>&1 | Out-String).Trim())
+  if (-not $toolchainText) { $toolchainText = 'unavailable' }
+} catch {
+  $toolchainText = 'unavailable'
+}
 
 # --- run moon bench (non-zero exit or missing tool => fail) -----------------
 $benchOutput = ''
@@ -58,7 +81,6 @@ foreach ($line in ($benchOutput -split "`r?`n")) {
     $name = $Matches['name'].Trim()
     $unit = $Matches['unit']
     $value = [double]::Parse($Matches['val'], [Globalization.CultureInfo]::InvariantCulture)
-    # Convert to milliseconds.
     $divisor = 1.0
     if ($unit -eq 'ns') { $divisor = 1e-6 }
     elseif ($unit -eq 'ms') { $divisor = 1.0 }
@@ -69,37 +91,70 @@ foreach ($line in ($benchOutput -split "`r?`n")) {
 }
 
 # --- absolute thresholds (missing or over => fail) -------------------------
+$reportRows = New-Object System.Collections.Generic.List[object]
 foreach ($name in $thresholdsMs.Keys) {
+  $limit = [double]$thresholdsMs[$name]
   if (-not $measuredMs.ContainsKey($name)) {
     $failures.Add("bench '$name' missing or unparsed (fail-closed)")
+    $reportRows.Add([pscustomobject]@{ Name = $name; Measured = $null; Limit = $limit; Ratio = $null; Verdict = 'MISSING' })
     continue
   }
   $ms = $measuredMs[$name]
-  $limit = [double]$thresholdsMs[$name]
+  $ratio = $ms / $limit
+  $verdict = 'PASS'
   if ($ms -gt $limit) {
+    $verdict = 'FAIL'
     $failures.Add("bench '$name' took $([math]::Round($ms, 3)) ms > threshold $limit ms")
   }
+  $reportRows.Add([pscustomobject]@{ Name = $name; Measured = $ms; Limit = $limit; Ratio = $ratio; Verdict = $verdict })
 }
 
 # --- relative gate: fast path must not be slower than the reference --------
+$relativeRows = New-Object System.Collections.Generic.List[object]
 foreach ($pair in $relativePairs) {
   $fast = $pair[0]; $slow = $pair[1]
-  if ($measuredMs.ContainsKey($fast) -and $measuredMs.ContainsKey($slow)) {
-    if ($measuredMs[$fast] -gt $measuredMs[$slow]) {
-      $failures.Add("relative gate violated: '$fast' ($([math]::Round($measuredMs[$fast], 3)) ms) slower than '$slow' ($([math]::Round($measuredMs[$slow], 3)) ms)")
-    }
+  $fastMs = $null; $slowMs = $null
+  if ($measuredMs.ContainsKey($fast)) { $fastMs = $measuredMs[$fast] }
+  if ($measuredMs.ContainsKey($slow)) { $slowMs = $measuredMs[$slow] }
+  if ($null -eq $fastMs -or $null -eq $slowMs) {
+    $failures.Add("relative gate: missing '$fast' or '$slow' (fail-closed)")
+    $relativeRows.Add([pscustomobject]@{ Fast = $fast; Slow = $slow; Ratio = $null; Verdict = 'MISSING' })
+    continue
   }
+  $ratio = $fastMs / $slowMs
+  $verdict = 'PASS'
+  if ($fastMs -gt $slowMs) {
+    $verdict = 'FAIL'
+    $failures.Add("relative gate violated: '$fast' ($([math]::Round($fastMs, 3)) ms) slower than '$slow' ($([math]::Round($slowMs, 3)) ms)")
+  }
+  $relativeRows.Add([pscustomobject]@{ Fast = $fast; Slow = $slow; Ratio = $ratio; Verdict = $verdict })
 }
 
-# --- summary ---------------------------------------------------------------
-Write-Host 'bench-gate: measured mean times (ms)'
-foreach ($name in $measuredMs.Keys) {
-  Write-Host ("  {0,-26} {1,10:N3}" -f $name, $measuredMs[$name])
+# --- structured report -----------------------------------------------------
+Write-Host 'bench-gate: yuv benchmark threshold gate (non-gating; not in five-gate count)'
+Write-Host "  command  : $commandText"
+Write-Host "  date     : $dateText"
+Write-Host "  toolchain: $toolchainText"
+Write-Host "  module   : $moduleRoot"
+Write-Host ''
+Write-Host 'bench-gate: per-benchmark report (ms)'
+Write-Host ('  {0,-26} {1,10} {2,10} {3,7}  {4}' -f 'name', 'measured', 'threshold', 'ratio', 'verdict')
+foreach ($row in $reportRows) {
+  $measuredText = if ($null -eq $row.Measured) { '-' } else { [string]([math]::Round($row.Measured, 3)) }
+  $ratioText = if ($null -eq $row.Ratio) { '-' } else { [string]([math]::Round($row.Ratio, 3)) }
+  Write-Host ('  {0,-26} {1,10} {2,10} {3,7}  {4}' -f $row.Name, $measuredText, $row.Limit, $ratioText, $row.Verdict)
 }
+Write-Host ''
+Write-Host 'bench-gate: relative gate (fast / reference, must be <= 1)'
+foreach ($row in $relativeRows) {
+  $ratioText = if ($null -eq $row.Ratio) { '-' } else { [string]([math]::Round($row.Ratio, 3)) }
+  Write-Host ('  {0,-26} / {1,-26} = {2,7}  {3}' -f $row.Fast, $row.Slow, $ratioText, $row.Verdict)
+}
+Write-Host ''
 if ($failures.Count -gt 0) {
   Write-Host 'bench-gate: FAILED'
   foreach ($f in $failures) { Write-Host "  - $f" }
   exit 1
 }
-Write-Host "bench-gate: PASSED ($($measuredMs.Count) benchmarks within thresholds)"
+Write-Host "bench-gate: PASSED ($($reportRows.Count) benchmarks within thresholds, $($relativeRows.Count) relative pairs ok)"
 exit 0
