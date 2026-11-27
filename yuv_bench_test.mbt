@@ -118,9 +118,30 @@ test (b : @bench.T) {
 }
 
 ///|
-/// 几何变换基准（RGB 缓冲重排）。
+
+///|
+/// 全零 RgbImage 兜底值：仅在「合法帧本不抛错」的防御性 catch 分支使用。
+fn zero_image(w : Int32, h : Int32, ch : Int32) -> @yuv.RgbImage {
+  @yuv.RgbImage::{
+    width: w,
+    height: h,
+    layout: @yuv.RgbLayout::Rgba,
+    data: Bytes::make(w * h * ch, b'\x00'),
+    timestamp_ns: 0UL,
+  }
+}
+
+///|
+/// 几何变换基准（RGB 缓冲重排）。种子帧为合法帧，`to_rgb_fast` 不可抛错；
+/// 此处用 `try ... noraise` 显式取成功值（`catch { v => v }` 的绑定是错误分支、恒匹配且吞掉成功值）。
 test (b : @bench.T) {
-  let img = @yuv.to_rgb_fast(nv21_bench_frame(640, 480), bench_config())
+  let frame = nv21_bench_frame(640, 480)
+  let config = bench_config()
+  let img : @yuv.RgbImage = try @yuv.to_rgb_fast(frame, config) catch {
+    _ => zero_image(640, 480, 4)
+  } noraise {
+    v => v
+  }
   b.bench(name="rotate d90 640x480", fn() { b.keep(bench_rotate_d90(img)) })
   b.bench(name="mirror_x 640x480", fn() { b.keep(bench_mirror_x(img)) })
 }

@@ -309,7 +309,7 @@ test "rotate and mirror_x reject invalid or unaddressable dimensions" {
     width: 0,
     height: 3,
     layout: Rgb,
-    data: Bytes::new(0),
+    data: Bytes::make(0, b'\x00'),
     timestamp_ns: 0UL,
   }
   let e1 = expect_yuv_error(() => rotate(zero, D0) |> ignore, "zero width")
@@ -321,7 +321,7 @@ test "rotate and mirror_x reject invalid or unaddressable dimensions" {
     width: 65536,
     height: 65536,
     layout: Rgb,
-    data: Bytes::new(0),
+    data: Bytes::make(0, b'\x00'),
     timestamp_ns: 0UL,
   }
   let e3 = expect_yuv_error(() => rotate(huge, D0) |> ignore, "huge dims")
