@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hnlyxiaobing/yuv/tests/golden"
+
+// Values
+pub let golden_cases : Array[GoldenCase]
+
+pub let golden_frames : Array[GoldenFrame]
+
+// Errors
+
+// Types and methods
+pub(all) struct GoldenCase {
+  name : String
+  frame : String
+  matrix : Int32
+  layout : Int32
+  rotation : Int32
+  mirror_x : Bool
+  clamp : Bool
+  expected_width : Int32
+  expected_height : Int32
+  expected : Array[Int32]
+}
+
+pub(all) struct GoldenFrame {
+  name : String
+  width : Int32
+  height : Int32
+  format : Int32
+  planes : Array[GoldenPlane]
+  timestamp_ns : UInt64
+}
+
+pub(all) struct GoldenPlane {
+  data : Array[Int32]
+  row_stride : Int32
+  pixel_stride : Int32
+}
+
+// Type aliases
+
+// Traits
