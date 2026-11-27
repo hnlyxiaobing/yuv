@@ -27,6 +27,21 @@
 #   mirror_x 640x480            2.33 ms  ->  10 ms
 # Relative gate: to_rgb_fast must be <= to_rgb for the same input (hard check).
 # Any threshold change requires a re-measurement record + a CHANGELOG entry.
+#
+# HOST CALIBRATION NOTE (2026-11-27 re-measurement, thresholds FROZEN):
+#   The numbers above come from a 2026-11-09 host. A 2026-11-27 re-measurement on
+#   the current host shows this host is ~2.5-3x slower AND much noisier, so the
+#   absolute bounds now sit INSIDE this host's noise band:
+#     to_rgb nv21 640x480 : 45.36 / 50.04 / 56.55 / 62.66 / 56.51 ms  (bound 60)
+#     to_rgb i420 640x480 : 55.41 / 55.03 / 56.24 / 65.76 / 70.43 / 132.12 ms  (bound 70)
+#     rotate d90 640x480  : 5.24 .. 8.69 ms  (bound 10)
+#     mirror_x 640x480    : 5.59 .. 10.35 ms (bound 10)
+#   `moon bench` auto-tune also degraded to "in 10 x 1 runs" in the worst case,
+#   confirming environment load rather than a code regression.
+#   Consequence: a FAIL here on this host is HOST NOISE, not a regression; this
+#   script is NON-GATING (not one of the five quality gates). Thresholds are left
+#   UNCHANGED on purpose -- they must NOT be silently relaxed. Re-calibration
+#   requires an explicit decision plus a re-measurement record in CHANGELOG.
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

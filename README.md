@@ -82,8 +82,10 @@ pub trait FrameConverter {
   `pkg.generated.mbti` 与 `cmd/main/pkg.generated.mbti` 零 diff。
 - 本仓库为独立 Git 仓库，文档与 CI 均自包含，不依赖工作区其他目录。
 - 附加脚本（非门禁）：`tools/bench-gate.ps1`（结构化报告 + 阈值 fail-closed）、`tools/check-refs.ps1`（引用实存性 + 索引一致性扫描）。
-- 基准口径：阈值与历史毫秒数为 **2026-11-09 本机历史口径，未在本仓库外复跑**；基准属脚本层/CI 可选 job，
+- 基准口径：阈值与历史毫秒数为 **2026-11-09 某宿主历史口径，未在本仓库外复跑**；基准属脚本层/CI 可选 job，
   一律**不计入五门禁通过数**。CI 另有 `continue-on-error` 的 wasm/native 双目标基准 job，缺工具链时显式 `SKIPPED`，不冒充通过。
+  当前宿主较标定宿主慢约 2.4–3 倍且噪声大（复测记录见 `docs/CHANGELOG.md` W4 补记），故在本机 `tools/bench-gate.ps1`
+  出现 FAIL 属**宿主噪声**而非回归，**阈值刻意保持不变**（不得静默放宽）。
 
 ## 6. 风险与未决
 
