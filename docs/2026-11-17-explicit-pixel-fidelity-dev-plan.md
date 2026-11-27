@@ -35,7 +35,7 @@
 | B2 | 漂移（API 索引/格式口径）：README §3 漏 `YuvError` 7 变体 + `to_repr`、`Channels`、`FrameConverter`；README L13 把第四种格式写成「YV12」，实测为 `Yuv420888`（YV12 实为 I420 的别称，不得与三平面 NDK 格式混写） | README.md L11–46 ↔ `pkg.generated.mbti` L19–28、L76–97 |
 | B3 | 已实测：测试 **48/48**（`yuv_test` 29 + `yuv_wbtest` 19），`#skip` 全仓 0 条；native 目标 48/48、退出 0（附沙箱提示，未复跑） | `moon test` / `moon test --target native` 实跑；`grep -c '^test "'` |
 | B4 | 已实测：五门禁全绿，双快照 `moon info` 前后无 diff；`cmd/main` 为打印模板，无 CLI 契约 | 2026-11-17 五门禁实跑；目录实测 |
-| B5 | 漂移（计数）：`git rev-list --count HEAD` = **14**，仓库外申报口径写 13；差异仅登记不回写 | 2026-11-17 `git rev-list --count HEAD` |
+| B5 | 漂移（计数）：提交数易随新提交增长，统一以 `git rev-list --count HEAD` 实测；历史申报口径仅作线索，不回写 | 复验时执行 `git rev-list --count HEAD` |
 | B6 | 已实现：零第三方依赖（core + 测试用 bench）；无 `tests/fixtures` 资产（测试为程序化构造）；无模型/二进制入库 | `moon.mod`/`moon.pkg`；目录实测 |
 | B7 | 已实现（F1/F2）：4 格式 × 4 布局；4:2:0 色度网格 `ceil(w/2)×ceil(h/2)`（奇数尺寸合法）；`check_plane` 校验 `row_stride/pixel_stride` 并用 Int64 计算所需长度；NV21/NV12 第二平面 `pixel_stride` 强制 ==2；`sample_plane`/`sample_uv` 按 stride 读取 | `convert.mbt` L108–217；`yuv_test.mbt` 非紧凑 stride 用例 |
 | B8 | 已实现（F3）：BT.601(0.299/0.114) 与 BT.709(0.2126/0.0722) 系数由 Kr/Kb 推导，有限幅度 `y_off=16,y_scale=255/219,c_scale=255/224`；`round_half_up` 为 0.5 向 +∞；clamp 饱和 / 模 256 环绕 | `convert.mbt` L14–102 |
@@ -55,7 +55,7 @@ F# → B# 覆盖：F1→B1/B7；F2→B7；F3→B8；F4→B9；F5→B10；F6→B1
 
 **对历史口径的修正**（以 2026-11-17 实测为准）：
 
-1. 提交数：仓库外申报口径 13 → 实测 **14**（B5；不回写仓库外材料）。
+1. 提交数：不固定易漂移数字，统一以 `git rev-list --count HEAD` 实测为准（B5；不回写仓库外材料）。
 2. 48/48 测试、零 `#skip`、7 变体、零依赖、双快照无漂移均实测成立（B3/B4/B6）。
 3. README 第四种格式写「YV12」与快照 `Yuv420888` 不符（B2），须修正为三平面 NDK 格式名。
 4. README API 索引漏错误变体、类型别名与 trait（B2）。
@@ -130,7 +130,7 @@ F# → B# 覆盖：F1→B1/B7；F2→B7；F3→B8；F4→B9；F5→B10；F6→B1
 - README §1 第四格式改为 `Yuv420888`（NDK 三平面）；§3 索引补 `YuvError` 7 变体、`to_repr`、`Channels`、`FrameConverter`；§2 中两个参考包改为「公开标准系数来源」泛称并标 [需联网核实]；L4「唯一说明文档」改为「唯一入口文档」并加 docs 索引。
 - `yuv.mbt` L54/L228 注释删除兄弟模块名，改为「同名值类型由组合根适配」自足表述。
 - 新建 `docs/CHANGELOG.md` 登记 W1（新增 pub=无 / diff 空 / 增量 0），注明仓库外申报口径不回写。
-**验收**：T-W1-1 引用实存性扫描零失效；T-W1-2 README 索引 ↔ mbti 逐条一致；T-W1-3 五门禁绿 + 双快照 diff 空；T-W1-4 CHANGELOG 建立并登记。
+**验收**：T-W1-1 引用实存性扫描零失效；T-W1-2 README 索引 → mbti 快照单向检查；T-W1-3 五门禁绿 + 双快照 diff 空；T-W1-4 CHANGELOG 建立并登记。
 
 ### W2 错误模型与 trait 完备性（P0/S）
 

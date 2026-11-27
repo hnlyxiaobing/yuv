@@ -57,12 +57,12 @@
 - `yuv.mbt` L54/L64/L228 注释删除兄弟模块名，改为「同名值类型由组合根适配」自足表述（B15/B16）。
 - 新建 `docs/CHANGELOG.md`（本文件）登记 W1（新增 pub=无 / diff 空 / 增量 0），注明仓库外申报口径不回写。
 - 新建 `docs/fixture-registry.md` 登记既有语料 FX-01..FX-10，并提前占位 W3 规划语料（见该文件 §6 D1）。
-- 新建 `tools/check-refs.ps1` 实现 T-W1-1（引用实存性扫描）+ T-W1-2（README 索引 ↔ mbti 逐条一致），沿用仓库既有 PowerShell 脚本惯例，零第三方依赖。
+- 新建 `tools/check-refs.ps1` 实现 T-W1-1（引用实存性扫描）+ T-W1-2（README 索引 → mbti 快照单向检查），沿用仓库既有 PowerShell 脚本惯例，零第三方依赖。
 
 **验收对照（W1）**
 
 - T-W1-1 引用实存性扫描零失效：`tools/check-refs.ps1` 实跑 **PASSED**（见下方命令）。
-- T-W1-2 README 索引 ↔ mbti 逐条一致：同上脚本核对 PASSED。
+- T-W1-2 README 索引 → mbti 快照单向检查：同上脚本核对 PASSED；不做反向集合比较，不声称双向逐条一致。
 - T-W1-3 五门禁绿 + 双快照 diff 空：见门禁状态（本机实跑）。
 - T-W1-4 CHANGELOG 建立并登记：本文件。
 

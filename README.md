@@ -68,7 +68,7 @@ pub trait FrameConverter {
 }
 ```
 
-索引纪律：本段与 `pkg.generated.mbti` 逐条一致，由 `tools/check-refs.ps1`（T-W1-2）自动核对；
+索引纪律：本段与 `pkg.generated.mbti` 的关系由 `tools/check-refs.ps1`（T-W1-2）执行 **README → 快照单向检查**（README 中每个索引声明均须在快照找到），不做快照 → README 的反向集合比较，因此不声称两侧逐条完全一致；
 字段明细一律看快照，快照不接受手工编辑。
 
 ## 4. 依赖、平台与许可
@@ -81,7 +81,7 @@ pub trait FrameConverter {
 - 五门禁：`moon check --deny-warn` → `moon build` → `moon test` → `moon fmt --check` → `moon info` 后
   `pkg.generated.mbti` 与 `cmd/main/pkg.generated.mbti` 零 diff。
 - 本仓库为独立 Git 仓库，文档与 CI 均自包含，不依赖工作区其他目录。
-- 附加脚本（非门禁）：`tools/bench-gate.ps1`（结构化报告 + 阈值 fail-closed）、`tools/check-refs.ps1`（引用实存性 + 索引一致性扫描）。
+- 附加脚本（非门禁）：`tools/bench-gate.ps1`（结构化报告 + 阈值 fail-closed）、`tools/check-refs.ps1`（引用实存性 + README 索引 → 快照单向检查）。
 - 基准口径：阈值与历史毫秒数为 **2026-11-09 某宿主历史口径，未在本仓库外复跑**；基准属脚本层/CI 可选 job，
   一律**不计入五门禁通过数**。CI 另有 `continue-on-error` 的 wasm/native 双目标基准 job，缺工具链时显式 `SKIPPED`，不冒充通过。
   当前宿主较标定宿主慢约 2.4–3 倍且噪声大（复测记录见 `docs/CHANGELOG.md` W4 补记），故在本机 `tools/bench-gate.ps1`
