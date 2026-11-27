@@ -17,8 +17,8 @@
 | 2026-11-27 | M0 基线复测与工具链漂移修复 | 无 | 空 | 0（48/48） | Gate1 由红转绿；见下方 M0 行 | 工具链 0.1.20261119 起 `Bytes::new` 已废弃 |
 | 2026-11-27 | W1 漂移清理与自包含 | 无 | 空 | 0（48/48） | 见 W1 行 | 见 W1 行 | — |
 | 2026-11-27 | W2 错误模型与 trait 完备性 | `pub impl FrameConverter for YuvFrame` | +1 行（纯加法） | +3（51/51） | 见 W2 行 | 错误簿记 5/7→7/7 | — |
-| 2026-11-27 | W3 数值/几何 golden 与双目标差分 | 无（仅新增测试支持子包 `tests/golden`） | root 空 | +9（60/60） | 见 W3 行 | FX-11/FX-12 入库；wasm/native 均 60/60 | — |
-| 2026-11-27 | W4 基准门禁稳定化与双目标 CI 化 | 无 | 空 | 0（60/60） | 见 W4 行 | 阈值不变；结构化报告 + 可选双目标 job | — |
+| 2026-11-27 | W3 数值/几何 golden 与双目标差分 | 无（仅新增测试支持子包 `tests/golden`） | root 空 | +10（61/61） | 见 W3 行 | FX-11/FX-12 入库；wasm/native 均 61/61；含 1200 变异扫描 | — |
+| 2026-11-27 | W4 基准门禁稳定化与双目标 CI 化 | 无 | 空 | 0（61/61） | 见 W4 行 | 阈值不变；结构化报告 + 可选双目标 job | — |
 
 ### 2026-11-27 · M0 基线复测与工具链漂移修复（零风险）
 
@@ -104,7 +104,7 @@
 - 新增测试支持子包 `tests/golden/`（路径 `hnlyxiaobing/yuv/tests/golden`，导入别名 `@golden`）：**纯数据、不 import `@yuv`**，因此根包 test 目标可依赖它而不产生包循环。根 `moon.pkg` 在 `for "test"` 块内追加该依赖。
   - `golden_frames`（FX-11）：11 帧确定性自产帧，覆盖四格式 × 紧凑/非紧凑 stride × 奇偶与极值尺寸（1×1、3×1、4×2、2×2 等）。
   - `golden_cases`（FX-12）：24 条逐字节期望（四矩阵 / 四布局 / clamp 饱和与环绕 / 四角旋转 + 镜像 / 非紧凑等价 / 奇偶与极值），全部**手工核算且与既有 48 条用例交叉一致**，非由实现回填。
-- 新增黑盒 `golden_regression_test.mbt`：真实读取 `@golden` 金标，逐条复现期望字节；并实现性质律 P1（幂等）、P2（旋转逆律）、P3（组合律）、P4（快慢 ≤1 LSB）、P5（alpha 恒 0xFF + 时间戳透传）、截断扫描（每平面全前缀 + 末行/末列，只允许 7 类 `YuvError`）。
+- 新增黑盒 `golden_regression_test.mbt`：真实读取 `@golden` 金标，逐条复现期望字节；并实现性质律 P1（幂等）、P2（旋转逆律）、P3（组合律）、P4（快慢 ≤1 LSB）、P5（alpha 恒 0xFF + 时间戳透传）、截断扫描（每平面全前缀 + 末行/末列，只允许 7 类 `YuvError`）、以及**固定种子变异扫描**（LCG，1200 个变异体 ≥1000 下界，只断言不 panic——YUV 无校验和，翻转后仍可能合法）。
 - 新增白盒 `golden_wbtest.mbt`：T-W3-6 的 7/7 错误簿记（黑盒无法构造 read-only 变体，故构造级断言放白盒），并含交叉否定避免恒真。
 - 既有 48 条用例**零改动**（T-W3-5 防火墙）；`yuv.mbt`/`convert.mbt`/`fast.mbt` 未改，root `pkg.generated.mbti` 零 diff（W3 无新增 pub API）。
 
@@ -112,15 +112,15 @@
 
 - T-W3-1 golden 入库且被测试真实读取：`tests/golden/golden_data.mbt`（FX-11/FX-12）入库，`golden_regression_test.mbt` 真实读取并断言。
 - T-W3-2 数值/stride 性质全绿：P1–P5 性质律 + 非紧凑等价用例全绿。
-- T-W3-3 截断+变异扫描无 panic：每平面全前缀与结构边界逐级截断，`to_rgb`/`to_rgb_fast` 仅成功或 7 类 `YuvError`。
-- T-W3-4 wasm/native 值输出 diff=0：同一金标在 `--target wasm` 与 `--target native` 下均 60/60 全绿、逐字节一致。
-- T-W3-5 旧 48 用例零改动全绿：既有用例未改，连同新增 9 条共 60/60。
+- T-W3-3 截断+变异扫描无 panic：每平面全前缀与结构边界逐级截断，`to_rgb`/`to_rgb_fast` 仅成功或 7 类 `YuvError`；另加 1200 个固定种子变异体（≥1000 下界）扫描，全程无 panic。
+- T-W3-4 wasm/native 值输出 diff=0：同一金标在 `--target wasm` 与 `--target native` 下均 61/61 全绿、逐字节一致。
+- T-W3-5 旧 48 用例零改动全绿：既有用例未改，连同新增 10 条共 61/61。
 - T-W3-6 7/7 错误簿记门禁化：`golden_wbtest.mbt` 七个变体构造级断言 + 交叉否定。
 
 **门禁状态（2026-11-27 本机实跑）**
 
 - Gate 1 `moon check --deny-warn`：绿。Gate 2 `moon build`：绿。
-- Gate 3 `moon test`：wasm **60/60**、native **60/60**（双目标）。
+- Gate 3 `moon test`：wasm **61/61**、native **61/61**（双目标）。
 - Gate 4 `moon fmt --check`：绿。Gate 5 快照：root `pkg.generated.mbti` 零 diff（`tests/golden` 自有快照独立生成）。
 - 附加（非门禁）：`tools/check-refs.ps1` PASSED（扫描面 25 项，含 `tests/golden/*`）。
 
@@ -158,5 +158,5 @@
 
 **门禁状态（2026-11-27 本机实跑）**
 
-- 五门禁不受影响：Gate 1–5 与前序一致（`moon test` 60/60）。基准为脚本层，不计入通过数。
+- 五门禁不受影响：Gate 1–5 与前序一致（`moon test` 61/61）。基准为脚本层，不计入通过数。
 - 附加（非门禁）：`tools/bench-gate.ps1` 实跑 **PASSED**（6/6 基准在阈值内，2/2 相对比值 ≤ 1）。

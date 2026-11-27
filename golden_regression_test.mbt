@@ -396,3 +396,97 @@ fn frame_with_truncated_plane(
 ///|
 /// T-W3-6（7/7 错误簿记）在 white-box 文件 `golden_wbtest.mbt` 中实现：
 /// 黑盒测试无法构造 `read-only` 错误变体，只能在白盒作用域内构造并精确匹配。
+
+///|
+/// 固定种子 LCG（确定性、可复现）。
+fn lcg_next(s : UInt64) -> UInt64 {
+  s * 6364136223846793005UL + 1442695040888963407UL
+}
+
+///|
+/// 由 LCG 状态取一个 < n 的非负下标，并返回新状态。
+fn rand_below(state : UInt64, n : Int32) -> (Int32, UInt64) {
+  let s = lcg_next(state)
+  let r = s.to_int() & 0x7FFFFFFF
+  (r % n, s)
+}
+
+///|
+/// 构造把第 `plane_idx` 个平面第 `byte_idx` 字节替换为 `newval` 的帧。
+fn frame_with_mutated_byte(
+  g : @golden.GoldenFrame,
+  plane_idx : Int32,
+  byte_idx : Int32,
+  newval : Int32,
+) -> @yuv.YuvFrame {
+  let n = g.planes.length()
+  let planes : Array[@yuv.PlaneDescriptor] = Array::make(n, @yuv.PlaneDescriptor::{
+    data: Bytes::make(0, b'\x00'),
+    row_stride: 0,
+    pixel_stride: 0,
+  })
+  for i in 0..<n {
+    let p = g.planes[i]
+    let len = p.data.length()
+    let data = Bytes::makei(len, j => {
+      if i == plane_idx && j == byte_idx {
+        newval.to_byte()
+      } else {
+        p.data[j].to_byte()
+      }
+    })
+    planes[i] = @yuv.PlaneDescriptor::{
+      data,
+      row_stride: p.row_stride,
+      pixel_stride: p.pixel_stride,
+    }
+  }
+  @yuv.YuvFrame::{
+    width: g.width,
+    height: g.height,
+    format: yuv_format_of(g.format),
+    planes,
+    timestamp_ns: g.timestamp_ns,
+  }
+}
+
+///|
+/// T-W3-3（变异扫描）：固定种子逐字节变异 1200 次，`to_rgb`/`to_rgb_fast`
+/// 只允许成功或 7 类 `YuvError`，无 panic/挂起。YUV 字节无校验和，翻转后仍可能
+/// 是合法像素，因此**只断言「不 panic」**，不断言「必定报错」（见测试系统设计 §4 位翻转口径）。
+test "W3 fixed-seed mutation sweep never panics" {
+  let cfg = @yuv.ConvertConfig::{
+    matrix: @yuv.ColorMatrix::Bt601Full,
+    layout: @yuv.RgbLayout::Rgb,
+    rotation: @yuv.Rotation::D0,
+    mirror_x: false,
+    clamp: true,
+  }
+  let nframes = @golden.golden_frames.length()
+  let mut state = 20261127UL
+  let mut iter = 0
+  let mut mutated = 0
+  while iter < 1200 {
+    let (fi, s1) = rand_below(state, nframes)
+    let g = @golden.golden_frames[fi]
+    let (pi, s2) = rand_below(s1, g.planes.length())
+    let p = g.planes[pi]
+    let plen = p.data.length()
+    if plen > 0 {
+      let (bi, s3) = rand_below(s2, plen)
+      let (delta, s4) = rand_below(s3, 256)
+      let f = frame_with_mutated_byte(g, pi, bi, delta)
+      expect_ok_or_yuv_error(() => @yuv.to_rgb(f, cfg) |> ignore)
+      expect_ok_or_yuv_error(() => @yuv.to_rgb_fast(f, cfg) |> ignore)
+      mutated = mutated + 1
+      state = s4
+    } else {
+      state = s2
+    }
+    iter = iter + 1
+  }
+  // 变异体数量下界（T-W3-3 要求 ≥1000 变异体）。
+  if mutated < 1000 {
+    fail("mutation sweep ran only \{mutated} mutants (<1000)")
+  }
+}
