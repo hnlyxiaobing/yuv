@@ -189,6 +189,13 @@ pub fn to_rgb_fast(
 }
 
 ///|
+/// `YuvFrame` 实现 `FrameConverter`：委托既有纯函数 `to_rgb`，输出逐字节一致、
+/// 错误路径一致（同一套 `YuvError` 校验）。纯计算、无状态、无 I/O。
+pub impl FrameConverter for YuvFrame with fn to_rgb(self, config) {
+  to_rgb(self, config)
+}
+
+///|
 /// 旋转 RGB 图像（顺时针，返回新值，不修改输入）。
 ///
 /// D0 返回内容一致的新 `RgbImage`；D90 / D270 输出宽高互换。

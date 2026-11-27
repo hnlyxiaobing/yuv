@@ -15,7 +15,8 @@
 | 日期 | 工作包 | 新增 pub 声明 | 快照 diff | 测试增量 | 门禁状态 | 备注 |
 |---|---|---|---|---|---|---|
 | 2026-11-27 | M0 基线复测与工具链漂移修复 | 无 | 空 | 0（48/48） | Gate1 由红转绿；见下方 M0 行 | 工具链 0.1.20261119 起 `Bytes::new` 已废弃 |
-| 2026-11-27 | W1 漂移清理与自包含 | 无 | 空（待本轮快照复验） | 0（48/48） | 见 W1 行 | 见 W1 行 | — |
+| 2026-11-27 | W1 漂移清理与自包含 | 无 | 空 | 0（48/48） | 见 W1 行 | 见 W1 行 | — |
+| 2026-11-27 | W2 错误模型与 trait 完备性 | `pub impl FrameConverter for YuvFrame` | +1 行（纯加法） | +3（51/51） | 见 W2 行 | 错误簿记 5/7→7/7 | — |
 
 ### 2026-11-27 · M0 基线复测与工具链漂移修复（零风险）
 
@@ -67,3 +68,26 @@
 - Gate 1 `moon check --deny-warn`：绿。Gate 2 `moon build`：绿。Gate 3 `moon test`：48/48。
 - Gate 4 `moon fmt --check`：绿。Gate 5 快照：`moon info` 后双快照零 diff。
 - 附加（非门禁）：`tools/bench-gate.ps1` PASSED；`tools/check-refs.ps1` PASSED。
+
+### 2026-11-27 · W2 错误模型与 trait 完备性（P0/S）
+
+**目标**：关闭 B12（两死变体零用例）与 B13（公开 trait 零实现）。**非目标**：不删任何变体或 trait；不改 trait 方法集；不改 `to_rgb` 语义。
+
+**实现要点（对应计划 W2）**
+
+- `yuv.mbt` 新增 `pub impl FrameConverter for YuvFrame with fn to_rgb(self, config) { to_rgb(self, config) }`——委托既有纯函数，输出与错误路径逐字节一致，纯计算无状态无 I/O（关闭 B13）。
+- `yuv_wbtest.mbt` 新增两死变体（`UnsupportedFormat` / `UnsupportedRotation`）的构造级显式断言各 1 条，核对变体与载荷（关闭 B12）；错误簿记由 5/7 提升至 **7/7**。
+- `yuv_wbtest.mbt` 新增 `FrameConverter` impl 与纯函数 `to_rgb` 逐字节一致性测试（四格式 × 四矩阵 × 四布局 × clamp 双模式 × 紧凑/非紧凑 stride，含旋转 + 镜像）。
+
+**验收对照（W2）**
+
+- T-W2-1 两死变体构造级显式断言各 ≥1：新增 2 条，`moon test` 51/51 通过。
+- T-W2-2 `FrameConverter` impl 与 `to_rgb` 在既有语料逐字节一致：新增一致性测试通过（`FrameConverter::to_rgb(frame, cfg)` ≡ `to_rgb(frame, cfg)`）。
+- T-W2-3 旧 48 用例零改动全绿：48 个既有用例未改动，连同新增 3 个共 51/51 全绿。
+- T-W2-4 快照 diff 纯加法、错误变体仍 7 个：`pkg.generated.mbti` 仅 +1 行 `pub impl FrameConverter for YuvFrame`，`YuvError` 仍 7 变体。
+
+**门禁状态（2026-11-27 本机实跑）**
+
+- Gate 1 `moon check --deny-warn`：绿。Gate 2 `moon build`：绿。Gate 3 `moon test`：51/51。
+- Gate 4 `moon fmt --check`：绿（`moon fmt` 后复验）。Gate 5 快照：`moon info` 后 `pkg.generated.mbti` 仅 +1 行 impl 声明。
+- 附加（非门禁）：`tools/check-refs.ps1` PASSED；`tools/bench-gate.ps1` 本轮未复跑（W2 无性能路径改动）。

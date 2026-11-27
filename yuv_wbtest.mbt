@@ -14,6 +14,17 @@ fn check_int(
 }
 
 ///|
+fn check_str(
+  actual : String,
+  expected : String,
+  what : String,
+) -> Unit raise Failure {
+  if actual != expected {
+    fail("\{what}: got \{actual}, want \{expected}")
+  }
+}
+
+///|
 /// 捕获 `f` 抛出的 YuvError；未抛错则失败。
 fn expect_yuv_error(
   f : () -> Unit raise YuvError,
@@ -526,6 +537,74 @@ test "to_rgb_fast rejects malformed frames without panic" {
     "huge row_stride",
   )
   assert_true(e5 is YuvError::PlaneTooSmall(0, 4))
+}
+
+///|
+/// 死变体 `UnsupportedFormat` 的构造级断言：当前封闭枚举下 `to_rgb` 不产生该错误，
+/// 仅为未来开放取值（新格式）预留。直接构造值并核对变体与载荷，保证错误簿记完备 7/7。
+test "dead variant UnsupportedFormat constructs and carries payload" {
+  let e = YuvError::UnsupportedFormat("future-format")
+  match e {
+    YuvError::UnsupportedFormat(s) =>
+      check_str(s, "future-format", "UnsupportedFormat payload")
+    _ => fail("expected UnsupportedFormat")
+  }
+}
+
+///|
+/// 死变体 `UnsupportedRotation` 的构造级断言：当前封闭枚举下 `to_rgb` 不产生该错误，
+/// 仅为未来开放取值（新旋转角）预留。直接构造值并核对变体与载荷，保证错误簿记完备 7/7。
+test "dead variant UnsupportedRotation constructs and carries payload" {
+  let e = YuvError::UnsupportedRotation("future-rotation")
+  match e {
+    YuvError::UnsupportedRotation(s) =>
+      check_str(s, "future-rotation", "UnsupportedRotation payload")
+    _ => fail("expected UnsupportedRotation")
+  }
+}
+
+///|
+/// T-W2-2：`FrameConverter` 实现与纯函数 `to_rgb` 在既有语料上逐字节一致。
+/// 直接以 `YuvFrame` 调用 trait 方法，与纯函数输出逐字节比对，覆盖四格式 ×
+/// 四矩阵 × 四布局 × clamp 双模式 × 紧凑/非紧凑 stride。
+test "FrameConverter trait impl is byte-exact with to_rgb" {
+  let fmts = [Nv21, Nv12, I420, Yuv420888]
+  let matrices = [Bt601Limited, Bt601Full, Bt709Limited, Bt709Full]
+  let layouts = [Rgb, Bgr, Rgba, Bgra]
+  for fi in 0..<fmts.length() {
+    for si in 0..<2 {
+      let strided = si == 1
+      let frame = synth_frame(5, 3, fmts[fi], strided)
+      for mi in 0..<matrices.length() {
+        for ci in 0..<2 {
+          let clamp_ = ci == 1
+          for li in 0..<layouts.length() {
+            let cfg = ConvertConfig::{
+              matrix: matrices[mi],
+              layout: layouts[li],
+              rotation: D90,
+              mirror_x: true,
+              clamp: clamp_,
+            }
+            let via_trait = FrameConverter::to_rgb(frame, cfg)
+            let via_pure = to_rgb(frame, cfg)
+            if via_trait.data.length() != via_pure.data.length() {
+              fail(
+                "trait length \{via_trait.data.length()} vs pure \{via_pure.data.length()}",
+              )
+            }
+            for i in 0..<via_trait.data.length() {
+              if via_trait.data.at(i) != via_pure.data.at(i) {
+                fail(
+                  "fmt \{fi} strided=\{strided} matrix \{mi} clamp \{clamp_} layout \{li}: byte[\{i}] \{via_trait.data.at(i).to_int()} vs \{via_pure.data.at(i).to_int()}",
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 ///|

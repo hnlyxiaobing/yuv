@@ -87,6 +87,7 @@ pub(all) struct YuvFrame {
   planes : Array[PlaneDescriptor]
   timestamp_ns : UInt64
 }
+pub impl FrameConverter for YuvFrame
 
 // Type aliases
 pub type Channels = Int32
