@@ -51,7 +51,8 @@ pub(all) struct PlaneDescriptor {
 }
 
 ///|
-/// YUV 帧的中性值类型（与 `camera2` 侧同名类型结构一致，由组合根适配）。
+/// YUV 帧的中性值类型：只由 `width / height / format / planes(Bytes) / timestamp` 组成，
+/// 与任何采集或推理库无关；跨库同名值类型的轻量适配由组合根承担。
 pub(all) struct YuvFrame {
   width : Int32
   height : Int32
@@ -61,7 +62,8 @@ pub(all) struct YuvFrame {
 }
 
 ///|
-/// RGB 图像的中性值类型（与 `pose` 侧同名类型结构一致，由组合根适配）。
+/// RGB 图像的中性值类型：只由 `width / height / layout / data(Bytes) / timestamp` 组成，
+/// 不持有任何句柄或平台资源；跨库同名值类型的轻量适配由组合根承担。
 pub(all) struct RgbImage {
   width : Int32
   height : Int32
@@ -225,7 +227,8 @@ pub fn mirror_x(img : RgbImage) -> RgbImage raise YuvError {
 }
 
 ///|
-/// 返回每像素通道数，供组合根构造下游 `pose::RgbImage`。
+/// 返回每像素通道数（3 或 4），供调用方按通道数分配下游缓冲区或构造自己的图像类型；
+/// 本库不引用任何下游模块符号。
 pub fn RgbImage::channels(self : RgbImage) -> Channels {
   channels_of_layout(self.layout)
 }
